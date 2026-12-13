@@ -27,12 +27,25 @@ class GitHubClient:
         self._token = token or settings.github_token
         self._max_requests = max_requests
         self._request_count = 0
+        self._client: httpx.AsyncClient | None = None
         self._headers: dict[str, str] = {
             "Accept": "application/vnd.github+json",
             "X-GitHub-Api-Version": "2022-11-28",
         }
         if self._token:
             self._headers["Authorization"] = f"Bearer {self._token}"
+
+    def _http(self) -> httpx.AsyncClient:
+        """Return the shared HTTP client so connections to GitHub are reused."""
+        if self._client is None:
+            self._client = httpx.AsyncClient(timeout=httpx.Timeout(20.0, connect=5.0))
+        return self._client
+
+    async def aclose(self) -> None:
+        """Close pooled connections; safe to call when no request was made."""
+        if self._client is not None:
+            await self._client.aclose()
+            self._client = None
 
     # ── Low-level request ────────────────────────────────────────────────
 
@@ -51,27 +64,26 @@ class GitHubClient:
         headers = dict(self._headers)
         if etag:
             headers["If-None-Match"] = etag
-        async with httpx.AsyncClient(timeout=httpx.Timeout(20.0, connect=5.0)) as client:
-            resp = await client.get(url, headers=headers, params=params)
-            if resp.status_code == 304:
-                return resp
-            if resp.status_code == 404:
-                metrics.record_github_error()
-                raise ExternalServiceError("GitHub", "Repository not found")
-            if resp.status_code == 401:
-                metrics.record_github_error()
-                raise ExternalServiceError("GitHub", "Authentication rejected")
-            if resp.status_code in (403, 429):
-                metrics.record_github_error()
-                remaining = resp.headers.get("X-RateLimit-Remaining")
-                if resp.status_code == 429 or remaining == "0":
-                    raise ExternalServiceError("GitHub", "Rate limit exceeded")
-                raise ExternalServiceError("GitHub", "Rate limit exceeded or access forbidden")
-            if resp.status_code == 422:
-                metrics.record_github_error()
-                raise ExternalServiceError("GitHub", "Repository request was rejected")
-            resp.raise_for_status()
+        resp = await self._http().get(url, headers=headers, params=params)
+        if resp.status_code == 304:
             return resp
+        if resp.status_code == 404:
+            metrics.record_github_error()
+            raise ExternalServiceError("GitHub", "Repository not found")
+        if resp.status_code == 401:
+            metrics.record_github_error()
+            raise ExternalServiceError("GitHub", "Authentication rejected")
+        if resp.status_code in (403, 429):
+            metrics.record_github_error()
+            remaining = resp.headers.get("X-RateLimit-Remaining")
+            if resp.status_code == 429 or remaining == "0":
+                raise ExternalServiceError("GitHub", "Rate limit exceeded")
+            raise ExternalServiceError("GitHub", "Rate limit exceeded or access forbidden")
+        if resp.status_code == 422:
+            metrics.record_github_error()
+            raise ExternalServiceError("GitHub", "Repository request was rejected")
+        resp.raise_for_status()
+        return resp
 
     async def get_conditional(
         self, url: str, params: dict | None = None, *, etag: str | None = None

@@ -14,6 +14,25 @@ from app.infrastructure.jobs.tasks import _analyze
 from app.main import app
 
 
+def test_database_query_timing_records_only_duration(monkeypatch):
+    from sqlalchemy import text
+
+    from app.infrastructure.jobs import tasks
+
+    monkeypatch.setattr(
+        tasks, "get_settings", lambda: SimpleNamespace(sync_database_url="sqlite://")
+    )
+    session = tasks._get_sync_session()
+    try:
+        assert session.execute(text("select 1")).scalar_one() == 1
+        metrics = session.info["analysis_query_metrics"]
+        assert metrics["count"] == 1
+        assert metrics["seconds"] >= 0
+        assert set(metrics) == {"count", "seconds"}
+    finally:
+        session.close()
+
+
 class _FakeSession:
     def __init__(self, repo=None):
         self._repo = repo
@@ -148,6 +167,9 @@ class TestMockedPipelineE2E:
         aid = str(uuid.uuid4())
 
         class FakeGH:
+            async def aclose(self):
+                return None
+
             def parse_commit(self, data, analysis_id):
                 from app.infrastructure.external.github_client import GitHubClient
 

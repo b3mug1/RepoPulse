@@ -215,7 +215,7 @@ def calculate_repository_health(
     zero; coverage reports how much of the configured 100% weighting is measured.
     """
     weights = HEALTH_WEIGHTS
-    paths = {path.replace("\\", "/").lower().lstrip("./") for path in file_paths or []}
+    paths = {path.replace("\\", "/").lower().removeprefix("./") for path in file_paths or []}
     components: dict[str, dict] = {}
 
     def add_component(key: str, score: int | None, explanation: str, evidence: str) -> None:
