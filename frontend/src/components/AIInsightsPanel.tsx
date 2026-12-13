@@ -113,7 +113,7 @@ export default function AIInsightsPanel({ insights }: Props) {
           <p className="text-slate-200 text-sm leading-relaxed">
             {roleSummaries[role] || insights.ai_summary || t.notAvailable}
           </p>
-          <p className="text-[10px] text-slate-500 mt-2">
+          <p className="text-[11px] text-slate-500 mt-2">
             {t.aiDisclaimer}
           </p>
         </div>
@@ -196,7 +196,7 @@ export default function AIInsightsPanel({ insights }: Props) {
           <ul className="space-y-1.5 text-xs text-slate-300">
             {evidenceRefs.map((ref, idx) => (
               <li key={`${ref.target}-${idx}`} className="flex flex-wrap items-center gap-2">
-                <span className="px-1.5 py-0.5 glass-sm text-[10px] uppercase text-[#cbff60]">{ref.source_type}</span>
+                <span className="px-1.5 py-0.5 glass-sm text-[11px] uppercase text-[#cbff60]">{ref.source_type}</span>
                 <code className="text-slate-100">{ref.target}</code>
                 <span className="text-slate-400">— {ref.claim}</span>
               </li>

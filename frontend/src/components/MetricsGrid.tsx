@@ -84,7 +84,7 @@ export default function MetricsGrid({ metrics }: Props) {
             <p className="text-slate-100 text-xl font-bold tracking-tight tabular-nums">{card.value}</p>
             <p className="text-slate-400 text-[11px] mt-0.5">{card.label}</p>
           </div>
-          <details className="mt-2.5 text-[10px] text-slate-400">
+          <details className="mt-2.5 text-[11px] text-slate-400">
             <summary className="cursor-pointer text-slate-400 hover:text-[#cbff60] transition-colors">{t.formulaAndLimits}</summary>
             <p className="mt-1.5 leading-relaxed"><strong>{t.formulaLabel}</strong> {card.formula}</p>
             <p className="mt-1 leading-relaxed"><strong>{t.periodLabel}</strong> {card.period}</p>
@@ -107,7 +107,7 @@ export default function MetricsGrid({ metrics }: Props) {
           </p>
           <p className="text-slate-400 text-[11px] mt-0.5">{t.metricCodeChurn}</p>
         </div>
-        <details className="mt-2.5 text-[10px] text-slate-400">
+        <details className="mt-2.5 text-[11px] text-slate-400">
           <summary className="cursor-pointer text-slate-400 hover:text-[#cbff60] transition-colors">{t.formulaAndLimits}</summary>
           <p className="mt-1.5 leading-relaxed"><strong>{t.formulaLabel}</strong> {t.metricCodeChurnFormula}</p>
           <p className="mt-1 leading-relaxed"><strong>{t.periodLabel}</strong> {t.metricCodeChurnPeriod}</p>

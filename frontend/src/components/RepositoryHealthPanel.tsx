@@ -78,7 +78,7 @@ export default function RepositoryHealthPanel({ health }: Props) {
               <span className={`text-2xl font-bold tabular-nums leading-none ${scoreColor}`}>
                 {health.score ?? '—'}
               </span>
-              <span className="text-[10px] text-slate-400 mt-0.5">/ 100</span>
+              <span className="text-[11px] text-slate-400 mt-0.5">/ 100</span>
             </div>
           </div>
           <div>
@@ -108,11 +108,11 @@ export default function RepositoryHealthPanel({ health }: Props) {
                     />
                   )}
                 </div>
-                <p className="text-[10px] text-slate-400 mt-2">
+                <p className="text-[11px] text-slate-400 mt-2">
                   {t.weightLabel} {component.weight}% · {component.weighted_points !== null ? `+${component.weighted_points.toFixed(1)} ${t.ptsLabel}` : t.notCounted}
                 </p>
               </div>
-              <details className="mt-2.5 text-[10px] text-slate-400">
+              <details className="mt-2.5 text-[11px] text-slate-400">
                 <summary className="cursor-pointer text-slate-400 hover:text-[#cbff60] transition-colors">{t.howMeasured}</summary>
                 <p className="mt-2 leading-relaxed text-slate-300">{component.explanation}</p>
                 <p className="mt-1 leading-relaxed"><strong>{t.evidenceLabel}</strong> {component.evidence}</p>
@@ -144,7 +144,7 @@ export default function RepositoryHealthPanel({ health }: Props) {
           })}
         </div>
       </div>
-      <p className="text-[10px] text-slate-500 mt-4">{t.healthDisclaimerPrefix}{health.formula_version} {t.healthDisclaimerSuffix}</p>
+      <p className="text-[11px] text-slate-500 mt-4">{t.healthDisclaimerPrefix}{health.formula_version} {t.healthDisclaimerSuffix}</p>
     </section>
   );
 }
