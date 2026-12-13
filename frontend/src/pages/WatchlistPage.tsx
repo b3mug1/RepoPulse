@@ -144,11 +144,11 @@ export default function WatchlistPage() {
                 <div className="flex flex-wrap items-center gap-2">
                   <Bell size={14} className="text-indigo-500" />
                   <strong className="text-sm text-slate-700">{item.repository_full_name}</strong>
-                  <span className="px-2 py-0.5 glass-sm text-[10px] uppercase text-slate-400">
+                  <span className="px-2 py-0.5 glass-sm text-[11px] uppercase text-slate-400">
                     {item.cadence === 'daily' ? t.daily : t.weekly}
                   </span>
                   {item.has_webhook && (
-                    <span className="px-2 py-0.5 glass-sm text-[10px] text-emerald-500">Webhook</span>
+                    <span className="px-2 py-0.5 glass-sm text-[11px] text-emerald-500">Webhook</span>
                   )}
                 </div>
                 <p className="text-[11px] text-slate-400 mt-1">

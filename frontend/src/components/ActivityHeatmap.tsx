@@ -104,7 +104,7 @@ export default function ActivityHeatmap({ data, referenceDate }: Props) {
         <div className="overflow-x-auto pb-1" aria-hidden="true">
           <div className="inline-flex flex-col gap-1.5">
             {/* Month header */}
-            <div className="flex gap-1.5 pl-7 text-[10px] text-slate-400">
+            <div className="flex gap-1.5 pl-7 text-[11px] text-slate-400">
               {weeks.map((_, idx) => (
                 <span key={`m-${idx}`} className="w-4 sm:w-5 truncate">
                   {weekLabels[idx]}
@@ -114,7 +114,7 @@ export default function ActivityHeatmap({ data, referenceDate }: Props) {
 
             {/* Weekday labels + 7xN grid */}
             <div className="flex gap-2 items-stretch">
-              <div className="grid grid-rows-7 gap-1.5 text-[10px] text-slate-500 w-5 text-right pr-1 select-none">
+              <div className="grid grid-rows-7 gap-1.5 text-[11px] text-slate-500 w-5 text-right pr-1 select-none">
                 <span className="leading-4 sm:leading-5">{t.heatmapWeekdays[0]}</span>
                 <span />
                 <span className="leading-4 sm:leading-5">{t.heatmapWeekdays[1]}</span>
@@ -150,20 +150,20 @@ export default function ActivityHeatmap({ data, referenceDate }: Props) {
         <div className="flex flex-col justify-between gap-4 lg:w-56 shrink-0 border-t lg:border-t-0 lg:border-l border-white/[0.08] pt-4 lg:pt-0 lg:pl-6">
           <div className="grid grid-cols-3 lg:grid-cols-1 gap-3">
             <div>
-              <p className="text-[10px] uppercase tracking-wider text-slate-500">{t.heatmapActiveDays}</p>
+              <p className="text-[11px] uppercase tracking-wider text-slate-500">{t.heatmapActiveDays}</p>
               <p className="text-base font-bold text-slate-100 tabular-nums">{activeDays} <span className="text-xs font-normal text-slate-400">/ {DAYS}</span></p>
             </div>
             <div>
-              <p className="text-[10px] uppercase tracking-wider text-slate-500">{t.heatmapPeakDay}</p>
+              <p className="text-[11px] uppercase tracking-wider text-slate-500">{t.heatmapPeakDay}</p>
               <p className="text-base font-bold text-[#cbff60] tabular-nums">{peakDay}</p>
             </div>
             <div>
-              <p className="text-[10px] uppercase tracking-wider text-slate-500">{t.heatmapAvgActive}</p>
+              <p className="text-[11px] uppercase tracking-wider text-slate-500">{t.heatmapAvgActive}</p>
               <p className="text-base font-bold text-slate-100 tabular-nums">{avgActive}</p>
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 text-[10px] text-slate-400">
+          <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
             <span>{t.less}</span>
             {[0, 1, 3, 6].map((level) => (
               <span
