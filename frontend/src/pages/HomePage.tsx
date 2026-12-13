@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import anime from 'animejs';
 import { analyzeRepo, ExploreRepo, getAllAnalysisHistory, getExploreRepos, getSavedRepos, getStoredAuthToken, getUserGitHubRepos, GlobalHistoryItem, UserGitHubRepo } from '../api/client';
 import { useLocale } from '../i18n';
-import { Search, Loader2, ArrowUpRight, BarChart3, Brain, GitFork, ShieldCheck, GitCommitHorizontal, Sparkles, Activity, Command, Bookmark, Clock3, Compass, Star, Lock } from 'lucide-react';
+import { Search, Loader2, ArrowUpRight, BarChart3, Brain, GitFork, ShieldCheck, Sparkles, Activity, Command, Bookmark, Clock3, Compass, Star, Lock } from 'lucide-react';
 
 function formatStars(stars: number): string {
   if (stars >= 1000) return `${(stars / 1000).toFixed(stars >= 10000 ? 0 : 1)}k`;
@@ -118,11 +118,10 @@ export default function HomePage() {
             <div className="preview-score-row"><div><span className="tiny-label">{t.previewProjectHealth}</span><div className="score-wrap"><strong>86</strong><span>/ 100</span><b>↗ 8.4%</b></div></div><div className="score-ring"><svg viewBox="0 0 100 100"><circle className="ring-track" cx="50" cy="50" r="42" /><circle className="ring-value" cx="50" cy="50" r="42" /></svg><span>86</span></div></div>
             <div className="preview-chart-head"><span>{t.previewContributionActivity}</span><span>{t.previewLast30Days} <span className="chart-caret">⌄</span></span></div>
             <div className="chart-area"><div className="chart-guides"><i /><i /><i /></div><svg className="activity-chart" viewBox="0 0 470 118" preserveAspectRatio="none"><defs><linearGradient id="chartFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#cbff60" stopOpacity=".2" /><stop offset="100%" stopColor="#cbff60" stopOpacity="0" /></linearGradient></defs><path d="M0 101 C18 95 23 80 39 87 S61 104 76 81 S99 73 111 83 S133 50 151 59 S177 76 188 51 S211 43 228 59 S251 72 263 42 S282 20 297 39 S314 57 329 34 S348 51 364 26 S383 35 398 21 S418 32 432 12 S455 23 470 5 V118 H0Z" fill="url(#chartFill)"/><path className="pulse-wave" d="M0 101 C18 95 23 80 39 87 S61 104 76 81 S99 73 111 83 S133 50 151 59 S177 76 188 51 S211 43 228 59 S251 72 263 42 S282 20 297 39 S314 57 329 34 S348 51 364 26 S383 35 398 21 S418 32 432 12 S455 23 470 5" fill="none" stroke="#caff57" strokeWidth="2.5" strokeLinecap="round" /></svg><div className="chart-axis"><span>JUN 01</span><span>JUN 08</span><span>JUN 15</span><span>JUN 22</span><span>JUN 30</span></div></div>
-            <div className="preview-stats"><div><span>{t.previewCommits}</span><strong>1,284</strong><small>+12.8% <i>↗</i></small></div><div><span>{t.previewContributors}</span><strong>24</strong><small>{t.previewActiveToday}</small></div><div><span>{t.previewBusFactor}</span><strong>4 <em>{t.previewGood}</em></strong><small>{t.previewHealthyDist}</small></div></div>
+            <div className="preview-stats"><div><span>{t.previewCommits}</span><strong>100</strong><small>+12.8% <i>↗</i></small></div><div><span>{t.previewContributors}</span><strong>24</strong><small>{t.previewActiveToday}</small></div><div><span>{t.previewBusFactor}</span><strong>4 <em>{t.previewGood}</em></strong><small>{t.previewHealthyDist}</small></div></div>
             <div className="preview-languages"><span>{t.previewTopLanguages}</span><div className="language-bar"><i /><i /><i /><i /><i /></div><div className="language-legend"><span><i className="lang-js" /> TypeScript <b>48%</b></span><span><i className="lang-rs" /> Rust <b>26%</b></span><span><i className="lang-go" /> Go <b>16%</b></span></div></div>
             <div className="preview-bottom"><span><i /> {t.previewUpdatedAgo}</span><span>{t.previewViewReport} <ArrowUpRight size={11} /></span></div>
           </div>
-          <div className="floating-note"><span className="note-icon"><GitCommitHorizontal size={15} /></span><span><b>{t.previewFloatingTitle}</b><small>{t.previewFloatingSub}</small></span><span className="note-spark">↗</span></div>
         </div>
       </section>
 

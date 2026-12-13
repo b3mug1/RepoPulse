@@ -133,7 +133,7 @@ export default function App() {
                 </button>
               </div>
             ) : (
-              <button type="button" onClick={handleGitHubSignIn} className="auth-btn">
+              <button type="button" onClick={handleGitHubSignIn} className="auth-btn" aria-label={t.signInGitHub}>
                 <Github size={14} /> <span>{t.signInGitHub}</span>
               </button>
             )}
