@@ -7,6 +7,8 @@ Clean Architecture's composition root lives here.
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
+
 from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -23,8 +25,14 @@ from app.usecases.analyze_repository import AnalyzeRepositoryUseCase
 from app.usecases.get_analysis import GetAnalysisUseCase, ListAnalysesUseCase
 
 
-def _github_client() -> CachedGitHubClient:
-    return CachedGitHubClient(GitHubClient(), RedisCache())
+async def _github_client() -> AsyncIterator[CachedGitHubClient]:
+    client = GitHubClient()
+    cache = RedisCache()
+    try:
+        yield CachedGitHubClient(client, cache)
+    finally:
+        await client.aclose()
+        await cache.close()
 
 
 def get_analyze_use_case(

@@ -8,7 +8,7 @@ directly verify the core business rules.
 import uuid
 from datetime import datetime, timedelta, timezone
 
-
+import pytest
 from app.domain.entities import CommitStats, Contributor
 from app.domain.services import (
     aggregate_contributors,
@@ -241,6 +241,21 @@ class TestRepositoryHealth:
         assert components["automation"]["score"] is None
         assert components["automation"]["status"] == "unknown"
         assert any(f["severity"] == "low" and "test paths" in f["title"].lower() for f in findings)
+
+    @pytest.mark.parametrize(
+        "path", [".travis.yml", ".drone.yml", ".woodpecker/build.yml", "./.travis.yml"]
+    )
+    def test_detects_ci_config_in_dot_prefixed_root_paths(self, path):
+        _score, components, _findings, _coverage = calculate_repository_health(
+            commits_per_month=0,
+            sampled_commit_count=0,
+            bus_factor=0,
+            contributor_count=0,
+            readme_score=None,
+            file_paths=[path],
+            latest_commit_at=None,
+        )
+        assert components["automation"]["score"] == 100
 
 
 # ── Aggregate Contributors ──────────────────────────────────────────────────

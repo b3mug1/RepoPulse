@@ -21,7 +21,7 @@ from datetime import datetime, timedelta, timezone
 
 import httpx
 import structlog
-from sqlalchemy import create_engine, delete, select
+from sqlalchemy import create_engine, delete, event, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.auth import decrypt_github_token
@@ -63,6 +63,17 @@ from app.infrastructure.jobs.celery_app import celery_app
 logger = structlog.get_logger(__name__)
 
 
+def _peak_rss_bytes() -> int | None:
+    """Return the process lifetime peak RSS on supported Unix platforms."""
+    try:
+        import resource
+        import sys
+        peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+        return int(peak if sys.platform == "darwin" else peak * 1024)
+    except ImportError:
+        return None
+
+
 def _safe_error_message(exc: Exception) -> str:
     if isinstance(exc, ExternalServiceError):
         detail = str(exc).lower()
@@ -81,8 +92,63 @@ def _safe_error_message(exc: Exception) -> str:
 def _get_sync_session() -> Session:
     settings = get_settings()
     engine = create_engine(settings.sync_database_url, pool_pre_ping=True)
+    query_metrics = {"count": 0, "seconds": 0.0}
+
+    @event.listens_for(engine, "before_cursor_execute")
+    def _query_started(_conn, _cursor, _statement, _parameters, context, _executemany):
+        context._analysis_query_started = time.monotonic()
+
+    @event.listens_for(engine, "after_cursor_execute")
+    def _query_finished(_conn, _cursor, _statement, _parameters, context, _executemany):
+        query_metrics["count"] += 1
+        query_metrics["seconds"] += time.monotonic() - context._analysis_query_started
+
     factory = sessionmaker(bind=engine)
-    return factory()
+    session = factory()
+    session.info["analysis_query_metrics"] = query_metrics
+    return session
+
+
+async def _gather_or_cancel(*coroutines):
+    """Like asyncio.gather, but a failure cancels the requests that are still pending."""
+    pending = [asyncio.ensure_future(coroutine) for coroutine in coroutines]
+    try:
+        return await asyncio.gather(*pending)
+    except BaseException:
+        for task in pending:
+            task.cancel()
+        await asyncio.gather(*pending, return_exceptions=True)
+        raise
+
+
+async def _fetch_github_details(
+    gh, owner: str, name: str, *, default_branch: str, pr_numbers: list[int], shas: list[str],
+    on_commit_loaded, concurrency: int = 10,
+):
+    """Fetch branch protection, PR details/reviews and commit details concurrently.
+
+    At most *concurrency* detail requests are in flight; results keep input order.
+    """
+    slots = asyncio.Semaphore(concurrency)
+    loaded = 0
+
+    async def limited(method, *args):
+        async with slots:
+            return await method(owner, name, *args)
+
+    async def commit(sha: str):
+        nonlocal loaded
+        detail = await limited(gh.get_commit_detail, sha)
+        loaded += 1
+        on_commit_loaded(loaded)
+        return detail
+
+    return await _gather_or_cancel(
+        gh.get_branch_protection_status(owner, name, default_branch),
+        _gather_or_cancel(*(limited(gh.get_pull_request_detail, n) for n in pr_numbers)),
+        _gather_or_cancel(*(limited(gh.get_pull_request_reviews, n) for n in pr_numbers)),
+        _gather_or_cancel(*(commit(sha) for sha in shas)),
+    )
 
 
 @celery_app.task(bind=True, max_retries=2, default_retry_delay=30)
@@ -93,6 +159,7 @@ def run_analysis_task(self, analysis_id: str, owner: str, name: str) -> dict:
     Returns a summary dict for Celery result backend inspection.
     """
     started_at = time.monotonic()
+    cpu_started_at = time.process_time()
     structlog.contextvars.bind_contextvars(
         analysis_id=analysis_id,
         task_id=getattr(self.request, "id", None) or analysis_id,
@@ -134,6 +201,10 @@ def run_analysis_task(self, analysis_id: str, owner: str, name: str) -> dict:
         return {"status": "failed", "analysis_id": analysis_id, "error": user_message}
 
     finally:
+        logger.info("Analysis resource timings", elapsed_seconds=time.monotonic() - started_at,
+                    process_cpu_seconds=time.process_time() - cpu_started_at,
+                    process_lifetime_peak_rss_bytes=_peak_rss_bytes(),
+                    database=session.info.get("analysis_query_metrics", {}))
         structlog.contextvars.clear_contextvars()
         session.close()
 
@@ -156,11 +227,22 @@ async def _analyze(analysis_id: str, owner: str, name: str, session: Session) ->
 
     gh_raw = GitHubClient(token=user_token) if user_token else GitHubClient()
     cache = RedisCache()
-    gh = CachedGitHubClient(gh_raw, cache)
+    try:
+        gh = CachedGitHubClient(gh_raw, cache)
+        return await _run_pipeline(analysis_id, owner, name, session, aid, gh_raw, gh)
+    finally:
+        await gh_raw.aclose()
+        await cache.close()
+
+
+async def _run_pipeline(
+    analysis_id: str, owner: str, name: str, session: Session, aid, gh_raw, gh
+) -> dict:
     gemini = GeminiClient()
 
     _set_progress(session, analysis_id, "Fetching GitHub data")
     # ── Step 1: Fetch data ───────────────────────────────────────────────
+    github_started = time.monotonic()
     repo_data, commits_list, languages_raw, readme, file_paths, pulls, issues, releases, workflow_runs = await asyncio.gather(
         gh.get_repository(owner, name),
         gh.get_commits(owner, name, max_pages=5),
@@ -173,34 +255,25 @@ async def _analyze(analysis_id: str, owner: str, name: str, session: Session) ->
         gh.get_workflow_runs(owner, name),
     )
     default_branch = repo_data.get("default_branch", "main") if isinstance(repo_data, dict) else "main"
-    branch_protection = await gh.get_branch_protection_status(owner, name, default_branch)
-
     # Sample PR details & reviews for up to 10 most recent PRs to keep API budget bounded.
     pr_numbers = [p["number"] for p in pulls[:10] if isinstance(p, dict) and p.get("number")]
-    pr_details: list[dict] = []
-    pr_reviews: dict[int, list[dict]] = {}
-    if pr_numbers and hasattr(gh, "get_pull_request_detail"):
-        detail_results, review_results = await asyncio.gather(
-            asyncio.gather(*(gh.get_pull_request_detail(owner, name, n) for n in pr_numbers)),
-            asyncio.gather(*(gh.get_pull_request_reviews(owner, name, n) for n in pr_numbers)),
-        )
-        pr_details = [d for d in detail_results if isinstance(d, dict)]
-        pr_reviews = {n: r for n, r in zip(pr_numbers, review_results) if isinstance(r, list)}
-
-    # Fetch detail for each commit (concurrent batches to avoid rate limits)
-    commit_entities: list[CommitStats] = []
+    if not hasattr(gh, "get_pull_request_detail"):
+        pr_numbers = []
     shas = [c.get("sha", "") for c in commits_list[:100] if c.get("sha")]
 
-    # Fetch in batches of 10 concurrently
-    BATCH_SIZE = 10
-    for i in range(0, len(shas), BATCH_SIZE):
-        _set_progress(session, analysis_id, f"Loading commit details ({min(i + BATCH_SIZE, len(shas))}/{len(shas)})")
-        batch = shas[i : i + BATCH_SIZE]
-        details = await asyncio.gather(
-            *(gh.get_commit_detail(owner, name, sha) for sha in batch)
-        )
-        for detail in details:
-            commit_entities.append(gh_raw.parse_commit(detail, aid))
+    def report(done: int) -> None:
+        if done % 10 == 0 or done == len(shas):
+            _set_progress(session, analysis_id, f"Loading commit details ({done}/{len(shas)})")
+
+    branch_protection, detail_results, review_results, commit_details = await _fetch_github_details(
+        gh, owner, name,
+        default_branch=default_branch, pr_numbers=pr_numbers, shas=shas, on_commit_loaded=report,
+    )
+    pr_details = [d for d in detail_results if isinstance(d, dict)]
+    pr_reviews = {n: r for n, r in zip(pr_numbers, review_results) if isinstance(r, list)}
+    commit_entities: list[CommitStats] = [gh_raw.parse_commit(detail, aid) for detail in commit_details]
+
+    logger.info("GitHub fetch phase completed", elapsed_seconds=time.monotonic() - github_started)
 
     _set_progress(session, analysis_id, "Calculating repository metrics")
     # ── Step 2: Compute metrics ──────────────────────────────────────────
@@ -224,6 +297,7 @@ async def _analyze(analysis_id: str, owner: str, name: str, session: Session) ->
         "language_distribution": language_distribution,
     }
     latest_commit_at = max((item.committed_at for item in commit_entities), default=None)
+    tree_started = time.monotonic()
     health_score, health_breakdown, health_findings, health_coverage = calculate_repository_health(
         commits_per_month=metrics["commits_per_month"],
         sampled_commit_count=len(commit_entities),
@@ -233,6 +307,7 @@ async def _analyze(analysis_id: str, owner: str, name: str, session: Session) ->
         file_paths=file_paths,
         latest_commit_at=latest_commit_at,
     )
+    logger.info("Tree health calculation completed", elapsed_seconds=time.monotonic() - tree_started)
 
     # ── Step 3: AI analysis — single consolidated call (1 API request) ──
     ai_results = {
@@ -244,10 +319,14 @@ async def _analyze(analysis_id: str, owner: str, name: str, session: Session) ->
         "ai_metadata": {"status": "unavailable"},
     }
     _set_progress(session, analysis_id, "Generating AI insights")
+    ai_started = time.monotonic()
+    ai_seconds = None
     try:
         ai_results = await gemini.analyze_repository(
             f"{owner}/{name}", None, language_distribution, file_paths or [], readme
         )
+        ai_seconds = time.monotonic() - ai_started
+        tree_started = time.monotonic()
         health_score, health_breakdown, health_findings, health_coverage = calculate_repository_health(
             commits_per_month=metrics["commits_per_month"],
             sampled_commit_count=len(commit_entities),
@@ -257,10 +336,14 @@ async def _analyze(analysis_id: str, owner: str, name: str, session: Session) ->
             file_paths=file_paths,
             latest_commit_at=latest_commit_at,
         )
+        logger.info("Tree health recalculation completed", elapsed_seconds=time.monotonic() - tree_started)
     except Exception as ai_err:
         logger.warning("AI analysis skipped (non-fatal)", error=str(ai_err))
         ai_results["ai_metadata"] = {"status": "unavailable", "reason": "AI provider unavailable"}
+    finally:
+        logger.info("AI phase completed", elapsed_seconds=ai_seconds if ai_seconds is not None else time.monotonic() - ai_started)
 
+    signals_started = time.monotonic()
     extended_signals = {
         "pull_requests": compute_pr_metrics(pulls, pr_details=pr_details, pr_reviews=pr_reviews or None),
         "issues": compute_issue_metrics(issues),
@@ -271,8 +354,7 @@ async def _analyze(analysis_id: str, owner: str, name: str, session: Session) ->
         "activity_windows": compute_activity_windows(commit_entities),
         "data_refreshed_at": datetime.now(timezone.utc).isoformat(),
     }
-
-    await cache.close()
+    logger.info("Extended signals calculation completed", elapsed_seconds=time.monotonic() - signals_started)
 
     return {
         **metrics,

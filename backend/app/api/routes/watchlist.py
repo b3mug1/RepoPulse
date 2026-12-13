@@ -68,6 +68,7 @@ async def subscribe_watchlist(
         gh_cached = CachedGitHubClient(gh_raw, cache)
         gh_data = await gh_cached.get_repository(body.owner, body.name)
     finally:
+        await gh_raw.aclose()
         await cache.close()
 
     repo_entity = gh_raw.parse_repo_metadata(gh_data)

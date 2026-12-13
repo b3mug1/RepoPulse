@@ -72,10 +72,12 @@ class AnalyzeRepositoryUseCase:
 
         if request.github_token:
             user_cache = RedisCache()
+            user_client = GitHubClient(token=request.github_token)
             try:
-                user_gh = CachedGitHubClient(GitHubClient(token=request.github_token), user_cache)
+                user_gh = CachedGitHubClient(user_client, user_cache)
                 gh_data = await user_gh.get_repository(request.owner, request.name)
             finally:
+                await user_client.aclose()
                 await user_cache.close()
         else:
             gh_data = await self._gh.get_repository(request.owner, request.name)

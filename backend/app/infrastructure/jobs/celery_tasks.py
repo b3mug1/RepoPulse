@@ -91,20 +91,24 @@ async def _analyze(analysis_id: str, owner: str, name: str) -> dict:
     gh = CachedGitHubClient(gh_raw, cache)
     gemini = GeminiClient()
 
-    # ── Step 1: Fetch data ───────────────────────────────────────────────
-    commits_list = await gh.get_commits(owner, name, max_pages=5)
-    languages_raw = await gh.get_languages(owner, name)
-    readme = await gh.get_readme(owner, name)
-    file_paths = await gh.get_repo_tree(owner, name)
+    try:
+        # ── Step 1: Fetch data ───────────────────────────────────────────────
+        commits_list = await gh.get_commits(owner, name, max_pages=5)
+        languages_raw = await gh.get_languages(owner, name)
+        readme = await gh.get_readme(owner, name)
+        file_paths = await gh.get_repo_tree(owner, name)
 
-    # Fetch detail for each commit (additions/deletions per commit)
-    commit_entities: list[CommitStats] = []
-    for c in commits_list[:200]:  # Cap to avoid huge repos
-        sha = c.get("sha", "")
-        if not sha:
-            continue
-        detail = await gh.get_commit_detail(owner, name, sha)
-        commit_entities.append(gh_raw.parse_commit(detail, aid))
+        # Fetch detail for each commit (additions/deletions per commit)
+        commit_entities: list[CommitStats] = []
+        for c in commits_list[:200]:  # Cap to avoid huge repos
+            sha = c.get("sha", "")
+            if not sha:
+                continue
+            detail = await gh.get_commit_detail(owner, name, sha)
+            commit_entities.append(gh_raw.parse_commit(detail, aid))
+    finally:
+        await gh_raw.aclose()
+        await cache.close()
 
     # ── Step 2: Compute metrics ──────────────────────────────────────────
     additions, deletions = compute_code_churn(commit_entities)
@@ -145,8 +149,6 @@ async def _analyze(analysis_id: str, owner: str, name: str) -> dict:
         "detected_tech_stack": detected_stack,
         "architecture_analysis": arch_analysis,
     }
-
-    await cache.close()
 
     return {
         **metrics,
